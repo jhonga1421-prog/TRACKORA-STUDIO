@@ -1,11 +1,21 @@
 #pragma once
 #include <juce_audio_utils/juce_audio_utils.h>
 
-// Interfaz etapa 2. Las pestañas sin funcion quedan desactivadas a proposito.
+#include "Composer.h"
+struct TrackoraControl
+{
+    virtual ~TrackoraControl() = default;
+    virtual void crear(unsigned) = 0;
+    virtual void crear() = 0;
+    virtual bool alternar() = 0;
+    virtual bool guardarMidi(const juce::File&) = 0;
+};
+
+// Interfaz. Las pestañas sin funcion quedan desactivadas a proposito.
 class Editor : public juce::AudioProcessorEditor
 {
 public:
-    Editor(juce::AudioProcessor& p, juce::MidiKeyboardState& keys)
+    Editor(juce::AudioProcessor& p, juce::MidiKeyboardState& keys, TrackoraControl& c)
         : AudioProcessorEditor(p), keyboard(keys, juce::MidiKeyboardComponent::horizontalKeyboard)
     {
         const juce::Colour violet(0xff7b2ff7), graphite(0xff1b1b22);
@@ -39,6 +49,20 @@ public:
             ++i;
         }
         addAndMakeVisible(keyboard);
+        for (auto* b : { &create, &play, &save }) addAndMakeVisible(*b);
+        addAndMakeVisible(status);
+        status.setJustificationType(juce::Justification::centred);
+        status.setText(juce::String::fromUTF8("Champeta urbana, 108 BPM"), juce::dontSendNotification);
+        create.onClick = [this, &c] { c.crear(); status.setText("Instrumental creada. Pulsa Tocar / Parar.", juce::dontSendNotification); };
+        play.onClick = [this, &c] { const bool on = c.alternar(); status.setText(on ? "Sonando: intro, verso, coro, verso, coro, espeluque, coro, cierre" : "Detenido", juce::dontSendNotification); };
+        save.onClick = [this, &c]
+        {
+            chooser = std::make_unique<juce::FileChooser>("Guardar MIDI", juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("champeta.mid"), "*.mid");
+            chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting, [this, &c](const juce::FileChooser& f)
+            {
+                if (f.getResult() != juce::File()) status.setText(c.guardarMidi(f.getResult()) ? "MIDI guardado" : "No se pudo guardar: crea primero una instrumental", juce::dontSendNotification);
+            });
+        };
         setResizable(true, true);
         setResizeLimits(800, 450, 1672, 941);
         setSize(1100, 620);
@@ -62,7 +86,12 @@ public:
         const int w = bar.getWidth() / 8;
         for (auto& t : tabs) t.setBounds(bar.removeFromLeft(w).reduced(3));
         keyboard.setBounds(r.removeFromBottom(120));
-        auto area = r.withSizeKeepingCentre(540, 190);
+        auto row = r.removeFromTop(48).withSizeKeepingCentre(600, 36);
+        create.setBounds(row.removeFromLeft(200).reduced(4, 0));
+        play.setBounds(row.removeFromLeft(200).reduced(4, 0));
+        save.setBounds(row.reduced(4, 0));
+        status.setBounds(r.removeFromBottom(28));
+        auto area = r.withSizeKeepingCentre(540, juce::jmin(190, r.getHeight()));
         for (int i = 0; i < 3; ++i)
         {
             auto c = area.removeFromLeft(180);
@@ -78,4 +107,7 @@ private:
     juce::Label labels[3];
     std::unique_ptr<juce::SliderParameterAttachment> links[3];
     juce::MidiKeyboardComponent keyboard;
+    juce::TextButton create { "Crear instrumental" }, play { "Tocar / Parar" }, save { "Guardar MIDI" };
+    juce::Label status;
+    std::unique_ptr<juce::FileChooser> chooser;
 };
