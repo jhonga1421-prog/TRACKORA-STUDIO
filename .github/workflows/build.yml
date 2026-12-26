@@ -1,0 +1,15 @@
+name: VST3 Windows
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -B build -A x64
+      - run: cmake --build build --config Release
+      - run: ./build/Pruebas_artefacts/Release/Pruebas.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TrackoraStudio-VST3
+          path: build/Trackora_artefacts/Release/VST3/
+          if-no-files-found: error
